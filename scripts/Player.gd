@@ -1,0 +1,71 @@
+extends Node2D
+## 主角：帧动画行走（站/迈左/站/迈右）+ 程序化呼吸/起伏，绝不静图滑行
+
+const TARGET_H := 192.0
+var _bob: Node2D
+var _body: AnimatedSprite2D
+var _moving: bool = false
+var _speed_norm: float = 0.0
+var _t: float = 0.0
+var _facing: int = 1
+
+func _init() -> void:
+	var shadow := Sprite2D.new()
+	shadow.texture = load("res://assets/sprites/shadow.png")
+	shadow.scale = Vector2(0.85, 0.85)
+	shadow.position = Vector2(0, 4)
+	shadow.modulate = Color(1, 1, 1, 0.55)
+	add_child(shadow)
+	_bob = Node2D.new()
+	add_child(_bob)
+	_body = AnimatedSprite2D.new()
+	var frames := SpriteFrames.new()
+	frames.remove_animation("default")
+	var texs: Array = []
+	for i in 4:
+		texs.append(load("res://assets/sprites/player_f%d.png" % i))
+	frames.add_animation("idle")
+	frames.add_frame("idle", texs[0])
+	frames.set_animation_loop("idle", true)
+	frames.add_animation("walk")
+	for t in texs:
+		frames.add_frame("walk", t)
+	frames.set_animation_loop("walk", true)
+	frames.set_animation_speed("walk", 8.0)
+	_body.sprite_frames = frames
+	var th: float = (texs[0] as Texture2D).get_height()
+	var s := TARGET_H / th
+	_body.scale = Vector2(s, s)
+	_body.centered = true
+	_body.position = Vector2(0, -TARGET_H * 0.5)
+	_body.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_bob.add_child(_body)
+	_body.play("idle")
+
+func set_moving(moving: bool, speed_norm: float = 0.0) -> void:
+	_moving = moving
+	_speed_norm = speed_norm
+	if _moving:
+		if _body.animation != "walk":
+			_body.play("walk")
+		_body.speed_scale = 0.7 + 0.9 * speed_norm
+	else:
+		if _body.animation != "idle":
+			_body.play("idle")
+
+func set_facing(dir: int) -> void:
+	if dir != 0:
+		_facing = dir
+
+func _process(delta: float) -> void:
+	_t += delta
+	if _moving:
+		# 行走起伏：脚步节奏的上下颠动 + 轻微前倾
+		_bob.position.y = -absf(sin(_t * (7.0 + 5.0 * _speed_norm))) * 4.5
+		_bob.rotation = sin(_t * (7.0 + 5.0 * _speed_norm)) * 0.02 * _facing
+		_bob.scale = Vector2(_facing, 1.0)
+	else:
+		# 待机呼吸：身体极轻微缩放起伏
+		_bob.position.y = sin(_t * 2.1) * 1.2
+		_bob.rotation = 0.0
+		_bob.scale = Vector2(_facing, 1.0 + sin(_t * 2.1) * 0.012)
