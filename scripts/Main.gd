@@ -76,7 +76,7 @@ func _build_menu() -> void:
 	_menu.visible = false
 	add_child(_menu)
 	var bg := TextureRect.new()
-	bg.texture = load("res://assets/scenes_art/street_dusk.webp")
+	bg.texture = load("res://assets/scenes_art/title_tree.webp")
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
@@ -143,6 +143,7 @@ func _menu_button(text: String) -> Button:
 	b.text = text
 	b.add_theme_font_size_override("font_size", 28)
 	b.custom_minimum_size = Vector2(340, 64)
+	UITheme.style_button(b, UITheme.INK_SOFT, 16)
 	return b
 
 func _build_identity() -> void:
@@ -171,6 +172,7 @@ func _build_identity() -> void:
 	rider.text = "外卖员\n\n骑着电动车，穿过这座城\n从 22 岁开始"
 	rider.add_theme_font_size_override("font_size", 27)
 	rider.custom_minimum_size = Vector2(316, 240)
+	UITheme.style_primary(rider, 20)
 	rider.pressed.connect(func() -> void:
 		AM.sfx("success")
 		_start_world(true))
@@ -179,12 +181,14 @@ func _build_identity() -> void:
 	clerk.text = "便利店员\n\n敬请期待"
 	clerk.add_theme_font_size_override("font_size", 27)
 	clerk.custom_minimum_size = Vector2(316, 240)
+	UITheme.style_button(clerk, UITheme.INK_SOFT, 20)
 	clerk.disabled = true
 	hb.add_child(clerk)
 	var back := Button.new()
 	back.text = "返回"
 	back.add_theme_font_size_override("font_size", 24)
 	back.custom_minimum_size = Vector2(160, 54)
+	UITheme.style_button(back)
 	back.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	back.position = Vector2(30, 648 - 84)
 	back.pressed.connect(func() -> void:

@@ -37,6 +37,7 @@ func _init() -> void:
 	panel.offset_right = -60
 	panel.offset_top = -218
 	panel.offset_bottom = -28
+	panel.add_theme_stylebox_override("panel", UITheme.panel())
 	_root.add_child(panel)
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 6)
@@ -156,6 +157,7 @@ func _show_choices(opts: Array) -> void:
 		b.text = String(opt.get("text", ""))
 		b.add_theme_font_size_override("font_size", 25)
 		b.custom_minimum_size = Vector2(620, 58)
+		UITheme.style_button(b, UITheme.ACCENT_DARK, 14)
 		b.pressed.connect(_on_choice.bind(opt))
 		_choice_box.add_child(b)
 	_choice_box.reset_size()

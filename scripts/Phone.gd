@@ -283,6 +283,7 @@ func _show_jifeng() -> void:
 	tgl.text = "下线休息" if GS.online else "上线接单"
 	tgl.add_theme_font_size_override("font_size", 22)
 	tgl.custom_minimum_size = Vector2(140, 50)
+	UITheme.style_button(tgl, UITheme.INK_SOFT if GS.online else UITheme.GREEN, 12)
 	tgl.pressed.connect(func() -> void:
 		GS.online = not GS.online
 		AM.sfx("success" if GS.online else "click")
@@ -343,6 +344,7 @@ func _show_jifeng() -> void:
 		btn.text = "接单"
 		btn.add_theme_font_size_override("font_size", 22)
 		btn.custom_minimum_size = Vector2(110, 48)
+		UITheme.style_primary(btn, 12)
 		btn.pressed.connect(_accept_order.bind(offer))
 		hb.add_child(btn)
 		cv.add_child(hb)
@@ -351,6 +353,7 @@ func _show_jifeng() -> void:
 	rb.text = "刷新订单"
 	rb.add_theme_font_size_override("font_size", 21)
 	rb.custom_minimum_size = Vector2(0, 48)
+	UITheme.style_button(rb, UITheme.INK_SOFT, 12)
 	rb.pressed.connect(func() -> void:
 		AM.sfx("click")
 		_gen_offers()
@@ -400,6 +403,22 @@ func _show_threads() -> void:
 		var row := Button.new()
 		row.custom_minimum_size = Vector2(0, 76)
 		row.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		var rsb := StyleBoxFlat.new()
+		rsb.bg_color = Color.WHITE
+		rsb.corner_radius_top_left = 12
+		rsb.corner_radius_top_right = 12
+		rsb.corner_radius_bottom_left = 12
+		rsb.corner_radius_bottom_right = 12
+		rsb.content_margin_left = 10
+		rsb.content_margin_top = 8
+		rsb.content_margin_bottom = 8
+		row.add_theme_stylebox_override("normal", rsb)
+		var rsb2 := rsb.duplicate() as StyleBoxFlat
+		rsb2.bg_color = Color(0.93, 0.93, 0.95)
+		row.add_theme_stylebox_override("hover", rsb2)
+		row.add_theme_stylebox_override("pressed", rsb2)
+		row.add_theme_color_override("font_color", INK)
+		row.add_theme_color_override("font_hover_color", INK)
 		var last := ""
 		if not msgs.is_empty():
 			last = String(msgs[msgs.size() - 1].get("text", ""))
@@ -453,6 +472,7 @@ func _show_chat(tid: String) -> void:
 			b.text = String(opt.get("text", ""))
 			b.add_theme_font_size_override("font_size", 20)
 			b.custom_minimum_size = Vector2(0, 44)
+			UITheme.style_button(b, UITheme.ACCENT, 12)
 			if opt.has("need_money") and GS.money < int(opt["need_money"]):
 				b.disabled = true
 				b.text += "（钱不够）"
@@ -463,6 +483,7 @@ func _show_chat(tid: String) -> void:
 		send.text = "说点什么…"
 		send.add_theme_font_size_override("font_size", 21)
 		send.custom_minimum_size = Vector2(0, 48)
+		UITheme.style_button(send, UITheme.INK_SOFT, 12)
 		send.pressed.connect(_send_casual.bind(tid))
 		bottom.add_child(send)
 	_scroll_chat_bottom()

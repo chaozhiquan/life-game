@@ -9,6 +9,7 @@ var _cb_vib: CheckBox
 
 func _init() -> void:
 	custom_minimum_size = Vector2(430, 0)
+	add_theme_stylebox_override("panel", UITheme.panel())
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 14)
 	add_child(vb)
@@ -24,6 +25,7 @@ func _init() -> void:
 	btn.text = "完成"
 	btn.add_theme_font_size_override("font_size", 24)
 	btn.custom_minimum_size = Vector2(0, 52)
+	UITheme.style_primary(btn)
 	btn.pressed.connect(func() -> void:
 		AM.sfx("click")
 		hide()

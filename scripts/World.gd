@@ -10,10 +10,20 @@ const DialogueUIScene := preload("res://scripts/DialogueUI.gd")
 const PhoneScene := preload("res://scripts/Phone.gd")
 const SettingsPanelScene := preload("res://scripts/SettingsPanel.gd")
 const AmbienceScene := preload("res://scripts/Ambience.gd")
+const WalkerScene := preload("res://scripts/Walker.gd")
 
 const STREET_W := 2352.0
 const STREET_GROUND := 868.0
 const ROOM_GROUND := 562.0
+const ROOM_BACK_Y := 478.0 # 房间里能往后走到的最里侧
+const ROOM_FRONT_Y := 602.0 # 房间里能往前走到的最外侧
+## 家具前沿：[x 起, x 止, 最里能到的 y]——人在家具前只能走到前沿，不能踩上去
+const ROOM_WALLS := {
+	"home": [[190.0, 575.0, 520.0], [585.0, 905.0, 505.0]],
+	"station": [[250.0, 1080.0, 520.0], [1000.0, 1152.0, 500.0]],
+	"restaurant": [[165.0, 450.0, 545.0], [600.0, 925.0, 545.0], [970.0, 1152.0, 520.0]],
+	"store": [[0.0, 500.0, 520.0], [360.0, 760.0, 530.0]],
+}
 const STREET_DOORS := [
 	{"area": "store", "x": 330.0, "label": "便利店"},
 	{"area": "restaurant", "x": 735.0, "label": "老李餐馆"},
@@ -62,6 +72,10 @@ var _settings_panel: PanelContainer
 var _interactables: Array = []
 var _current: Dictionary = {}
 var _npcs: Dictionary = {}
+var _scooter_node: Node2D
+var _scooter_wheels: Array = []
+var _scooter_active: bool = false
+var _scooter_wait: float = 5.0
 var _deliver_marker: Node2D
 var _busy: bool = false
 var _toast_t: float = 0.0
@@ -103,6 +117,7 @@ func _build_hud() -> void:
 	var top := PanelContainer.new()
 	top.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	top.offset_bottom = 122
+	top.add_theme_stylebox_override("panel", UITheme.panel(UITheme.INK_FADE, 0, 0.0))
 	_hud_layer.add_child(top)
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 0)
@@ -120,6 +135,7 @@ func _build_hud() -> void:
 	var menu_btn := Button.new()
 	menu_btn.text = "菜单"
 	menu_btn.add_theme_font_size_override("font_size", 22)
+	UITheme.style_button(menu_btn, Color(0.15, 0.19, 0.26, 0.88), 12)
 	menu_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	menu_btn.offset_left = -110
 	menu_btn.offset_right = -16
@@ -136,6 +152,7 @@ func _build_hud() -> void:
 	_hud_layer.add_child(_joy)
 	_interact_btn = Button.new()
 	_interact_btn.add_theme_font_size_override("font_size", 26)
+	UITheme.style_primary(_interact_btn, 16)
 	_interact_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	_interact_btn.offset_left = -300
 	_interact_btn.offset_right = -26
@@ -147,6 +164,7 @@ func _build_hud() -> void:
 	_phone_btn = Button.new()
 	_phone_btn.text = "手机"
 	_phone_btn.add_theme_font_size_override("font_size", 24)
+	UITheme.style_button(_phone_btn, Color(0.15, 0.19, 0.26, 0.92), 16)
 	_phone_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	_phone_btn.offset_left = -160
 	_phone_btn.offset_right = -26
@@ -190,6 +208,7 @@ func _build_hud() -> void:
 func _build_menu() -> void:
 	_menu_panel = PanelContainer.new()
 	_menu_panel.custom_minimum_size = Vector2(360, 0)
+	_menu_panel.add_theme_stylebox_override("panel", UITheme.panel())
 	_menu_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	_menu_panel.position = Vector2((1152 - 360) * 0.5, 190)
 	_menu_panel.visible = false
@@ -207,6 +226,7 @@ func _build_menu() -> void:
 		b.text = item[0]
 		b.add_theme_font_size_override("font_size", 24)
 		b.custom_minimum_size = Vector2(0, 52)
+		UITheme.style_button(b)
 		b.pressed.connect(Callable(self, item[1]))
 		vb.add_child(b)
 	_settings_panel = SettingsPanelScene.new()
@@ -367,10 +387,17 @@ func _enter_area(area: String, spawn_x: float) -> void:
 		_build_room(area)
 	_area_root.add_child(_player)
 	_player.position = Vector2(spawn_x, STREET_GROUND if area == "street" else ROOM_GROUND)
+	_player.scale = Vector2.ONE * _depth_scale(_player.position.y)
 	_player.set_moving(false)
 	_build_ambience(area)
 	_current = {}
 	_refresh_hud()
+
+## 纵深缩放：越往房间里走人越小，走到跟前越大（街道恒为 1）
+func _depth_scale(y: float) -> float:
+	if GS.area == "street":
+		return 1.0
+	return lerpf(0.86, 1.06, clampf((y - ROOM_BACK_Y) / (ROOM_FRONT_Y - ROOM_BACK_Y), 0.0, 1.0))
 
 ## 环境动态：尘埃/蒸汽/灯光呼吸——场景图是静的，空气必须是活的
 func _build_ambience(area: String) -> void:
@@ -429,6 +456,75 @@ func _build_street() -> void:
 	_deliver_marker.visible = false
 	_area_root.add_child(_deliver_marker)
 	_update_deliver_marker()
+	_build_street_life()
+
+## 街道活人：两个行人在对面人行道往返，时不时有骑手骑车穿过
+func _build_street_life() -> void:
+	_scooter_node = null
+	_scooter_wheels = []
+	_scooter_active = false
+	_scooter_wait = randf_range(4.0, 8.0)
+	var ped_specs := [
+		["res://assets/sprites/char_ped1.png", 128.0, STREET_GROUND - 122.0, 36.0, 420.0, 1],
+		["res://assets/sprites/char_ped2.png", 120.0, STREET_GROUND - 132.0, 48.0, 1850.0, -1],
+	]
+	for spec in ped_specs:
+		if not ResourceLoader.exists(spec[0]):
+			continue
+		var w: Node2D = WalkerScene.new()
+		_area_root.add_child(w)
+		w.position = Vector2(float(spec[4]), float(spec[2]))
+		w.setup(spec[0], float(spec[1]), 120.0, STREET_W - 120.0, float(spec[3]), int(spec[5]))
+	# 骑手（开场动画的同款零件组装）
+	var g := Node2D.new()
+	g.position = Vector2(-320, STREET_GROUND - 96.0)
+	g.visible = false
+	var body := _scooter_part("res://assets/sprites/scooter_body.png", 190.0, 108.0, Vector2(0, -108))
+	g.add_child(body)
+	var torso := _scooter_part("res://assets/sprites/rider_torso.png", 120.0, 118.0, Vector2(52, -152))
+	g.add_child(torso)
+	_scooter_wheels = []
+	for wx in [53.0, 161.0]:
+		var wheel := Sprite2D.new()
+		var wt: Texture2D = load("res://assets/sprites/wheel.png")
+		wheel.texture = wt
+		var ws := 46.0 / float(wt.get_width())
+		wheel.scale = Vector2(ws, ws)
+		wheel.centered = true
+		wheel.position = Vector2(wx, -23)
+		wheel.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		g.add_child(wheel)
+		_scooter_wheels.append(wheel)
+	_area_root.add_child(g)
+	_scooter_node = g
+
+func _scooter_part(path: String, w: float, h: float, pos: Vector2) -> Sprite2D:
+	var spr := Sprite2D.new()
+	var tex: Texture2D = load(path)
+	spr.texture = tex
+	spr.centered = false
+	spr.scale = Vector2(w / float(tex.get_width()), h / float(tex.get_height()))
+	spr.position = pos
+	spr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	return spr
+
+func _update_scooter(delta: float) -> void:
+	if not is_instance_valid(_scooter_node) or GS.area != "street":
+		return
+	if not _scooter_active:
+		_scooter_wait -= delta
+		if _scooter_wait <= 0.0:
+			_scooter_active = true
+			_scooter_node.visible = true
+			_scooter_node.position.x = -320.0
+		return
+	_scooter_node.position.x += 430.0 * delta
+	for w in _scooter_wheels:
+		w.rotation += 430.0 * delta / 23.0
+	if _scooter_node.position.x > STREET_W + 320.0:
+		_scooter_active = false
+		_scooter_node.visible = false
+		_scooter_wait = randf_range(9.0, 17.0)
 
 func _add_sign(x: float, y: float, text: String) -> void:
 	var lb := Label.new()
@@ -478,6 +574,7 @@ func _spawn_npc(id: String, disp: String, x: float, ground: float, flip: bool = 
 	_area_root.add_child(npc)
 	npc.position = Vector2(x, ground)
 	npc.setup(id, disp, NPC_ART[id], 172.0, flip)
+	npc.scale = Vector2.ONE * _depth_scale(ground)
 	_npcs[id] = npc
 	_interactables.append({"x": x, "range": 105.0, "text": "和" + disp + "说话", "action": "npc_" + id})
 	_update_npc_markers()
@@ -548,26 +645,42 @@ func _process(delta: float) -> void:
 			if GS.fatigue > 0:
 				GS.fatigue -= 1
 				_refresh_hud()
-	# 移动
+	# 移动：街道只左右；房间里可前后走（纵深），且被家具前沿挡住
 	var locked := _input_locked()
 	var mx := 0.0
+	var my := 0.0
 	if not locked:
 		mx = _joy.value.x
+		my = _joy.value.y
 		var kb := Input.get_axis("ui_left", "ui_right")
 		if absf(kb) > 0.01:
 			mx = kb
-	if absf(mx) > 0.08:
+		var kby := Input.get_axis("ui_up", "ui_down")
+		if absf(kby) > 0.01:
+			my = kby
+	var in_room := GS.area != "street"
+	if absf(mx) > 0.08 or (in_room and absf(my) > 0.12):
 		var running := absf(mx) > 0.82
-		var speed := (330.0 if running else 175.0) * signf(mx)
+		var speed := (330.0 if running else 175.0)
 		if GS.fatigue >= 85:
 			speed *= 0.8 # 累到极限，腿发沉
-		_player.position.x += speed * delta * minf(absf(mx) + 0.25, 1.0)
-		_player.set_facing(1 if mx > 0 else -1)
-		_player.set_moving(true, absf(mx))
+		if absf(mx) > 0.08:
+			_player.position.x += speed * signf(mx) * delta * minf(absf(mx) + 0.25, 1.0)
+			_player.set_facing(1 if mx > 0 else -1)
+		if in_room and absf(my) > 0.12:
+			_player.position.y += 128.0 * my * delta * minf(absf(my) + 0.3, 1.0)
+		_player.set_moving(true, maxf(absf(mx), absf(my)))
 	else:
 		_player.set_moving(false)
 	var bounds := Vector2(50, STREET_W - 50) if GS.area == "street" else Vector2(50, 1102)
 	_player.position.x = clampf(_player.position.x, bounds.x, bounds.y)
+	if in_room:
+		_player.position.y = clampf(_player.position.y, ROOM_BACK_Y, ROOM_FRONT_Y)
+		for z in ROOM_WALLS.get(GS.area, []):
+			if _player.position.x >= float(z[0]) and _player.position.x <= float(z[1]) and _player.position.y < float(z[2]):
+				_player.position.y = float(z[2])
+	_player.scale = Vector2.ONE * _depth_scale(_player.position.y)
+	_update_scooter(delta)
 	# 相机
 	if GS.area == "street":
 		_camera.position.x = clampf(_player.position.x, 576, STREET_W - 576)
@@ -587,7 +700,11 @@ func _update_interact() -> void:
 	var best: Dictionary = {}
 	var best_d := 1e9
 	for it in _interactables:
-		var d := absf(_player.position.x - float(it["x"]))
+		var dx := absf(_player.position.x - float(it["x"]))
+		var d := dx
+		if GS.area != "street":
+			var dy := absf(_player.position.y - ROOM_GROUND)
+			d = sqrt(dx * dx + dy * dy * 1.44)
 		if d <= float(it["range"]) and d < best_d:
 			# 送餐点只在有单待送时出现
 			if String(it["action"]) == "deliver" and GS.order_state != 2:
