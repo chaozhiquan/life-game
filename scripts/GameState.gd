@@ -28,6 +28,12 @@ var total_orders: int = 0
 var area: String = "home"
 var settings: Dictionary = {"music": true, "sfx": true, "vibrate": true}
 
+# ---- 一生版：家庭 / 人生阶段 ----
+var family: String = "normal" # poor / normal / rich（出生 CG 时抽定）
+var stage: String = "youngadult" # childhood / youth / youngadult
+var age_years: int = 22 # 童年/少年阶段的年龄显示（青年起由 day 推算）
+var birth_year: int = 2002
+
 # ---- 手机数据 ----
 var ledger: Array = [] # {day:int, text:String, amount:int}
 var chats: Dictionary = {} # thread_id -> {unread:int, msgs:Array[{from:String,text:String}], beat:String}
@@ -39,7 +45,37 @@ func _ready() -> void:
 	load_settings()
 
 func age() -> int:
+	if stage == "childhood" or stage == "youth":
+		return age_years
 	return 22 + (day - 1) / 12
+
+func stage_name() -> String:
+	match stage:
+		"childhood":
+			return "童年"
+		"youth":
+			return "少年"
+	return "青年"
+
+## 出生时抽家庭：贫穷 30% / 普通 60% / 富裕 10%
+func roll_family() -> String:
+	var r := randf()
+	if r < 0.30:
+		family = "poor"
+	elif r < 0.90:
+		family = "normal"
+	else:
+		family = "rich"
+	return family
+
+## 青年开局的钱（按家庭）：在离家进城的衔接点调用
+func family_start_money() -> int:
+	match family:
+		"poor":
+			return 300
+		"rich":
+			return 2000
+	return 800
 
 func phase_name() -> String:
 	return ["白天", "傍晚", "夜晚"][phase]
@@ -65,6 +101,10 @@ func new_game() -> void:
 	total_earned = 0
 	total_orders = 0
 	area = "home"
+	family = "normal"
+	stage = "youngadult"
+	age_years = 22
+	birth_year = 2002
 	ledger = []
 	chats = {}
 	sms_list = []
@@ -163,7 +203,8 @@ func save_game() -> void:
 		"order_addr": order_addr, "orders_today": orders_today, "online": online, "fatigue": fatigue,
 		"total_earned": total_earned, "total_orders": total_orders, "area": area,
 		"ledger": ledger, "chats": chats, "sms_list": sms_list,
-		"moments_liked": moments_liked, "album_unlocked": album_unlocked, "ver": 2,
+		"moments_liked": moments_liked, "album_unlocked": album_unlocked, "ver": 3,
+		"family": family, "stage": stage, "age_years": age_years, "birth_year": birth_year,
 	}
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
@@ -208,6 +249,11 @@ func load_game() -> bool:
 	sms_list = d.get("sms_list", [])
 	moments_liked = d.get("moments_liked", {})
 	album_unlocked = d.get("album_unlocked", ["street_dusk"])
+	# 一生版迁移：旧存档（ver<3，无 stage 字段）一律落在青年小镇，家庭按普通
+	family = String(d.get("family", "normal"))
+	stage = String(d.get("stage", "youngadult"))
+	age_years = int(d.get("age_years", 22))
+	birth_year = int(d.get("birth_year", 2002))
 	emit_signal("stats_changed")
 	emit_signal("phone_changed")
 	return true

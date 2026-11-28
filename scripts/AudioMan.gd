@@ -14,7 +14,7 @@ func _ready() -> void:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
 		_sfx_pool.append(p)
-	for n in ["bgm", "click", "pop", "coin", "sleep", "door", "success", "step"]:
+	for n in ["bgm", "click", "pop", "coin", "sleep", "door", "success", "step", "heartbeat", "cry"]:
 		var path := "res://assets/audio/%s.wav" % n
 		if ResourceLoader.exists(path):
 			_streams[n] = load(path)

@@ -1,7 +1,7 @@
 extends Node2D
 ## 主角：帧动画行走（站/迈左/站/迈右）+ 程序化呼吸/起伏，绝不静图滑行
 
-const TARGET_H := 172.0
+var _target_h := 172.0
 var _bob: Node2D
 var _body: AnimatedSprite2D
 var _moving: bool = false
@@ -19,6 +19,13 @@ func _init() -> void:
 	_bob = Node2D.new()
 	add_child(_bob)
 	_body = AnimatedSprite2D.new()
+	_body.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_bob.add_child(_body)
+	use_sprites("player", 172.0)
+
+## 换一整套行走帧（童年 kid / 少年 teen / 成年 player），并按目标身高缩放
+func use_sprites(prefix: String, target_h: float) -> void:
+	_target_h = target_h
 	var frames := SpriteFrames.new()
 	frames.remove_animation("default")
 	# 精灵图带透明边：取 4 帧不透明内容的并集区域统一裁剪，保证动画不抖、比例真实
@@ -26,7 +33,7 @@ func _init() -> void:
 	var union := Rect2i()
 	var first := true
 	for i in 4:
-		var t: Texture2D = load("res://assets/sprites/player_f%d.png" % i)
+		var t: Texture2D = load("res://assets/sprites/%s_f%d.png" % [prefix, i])
 		raw.append(t)
 		var r := t.get_image().get_used_rect()
 		if first:
@@ -49,12 +56,10 @@ func _init() -> void:
 	frames.set_animation_loop("walk", true)
 	frames.set_animation_speed("walk", 8.0)
 	_body.sprite_frames = frames
-	var s := TARGET_H / float(union.size.y)
+	var s := _target_h / float(union.size.y)
 	_body.scale = Vector2(s, s)
 	_body.centered = true
-	_body.position = Vector2(0, -TARGET_H * 0.5)
-	_body.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_bob.add_child(_body)
+	_body.position = Vector2(0, -_target_h * 0.5)
 	_body.play("idle")
 
 func set_moving(moving: bool, speed_norm: float = 0.0) -> void:

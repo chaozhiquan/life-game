@@ -11,6 +11,8 @@ const PhoneScene := preload("res://scripts/Phone.gd")
 const SettingsPanelScene := preload("res://scripts/SettingsPanel.gd")
 const AmbienceScene := preload("res://scripts/Ambience.gd")
 const WalkerScene := preload("res://scripts/Walker.gd")
+const BirthCGScene := preload("res://scripts/BirthCG.gd")
+const MontageScene := preload("res://scripts/Montage.gd")
 
 const STREET_W := 2352.0
 const STREET_GROUND := 868.0
@@ -23,6 +25,9 @@ const ROOM_WALLS := {
 	"station": [[250.0, 1080.0, 520.0], [1000.0, 1152.0, 500.0]],
 	"restaurant": [[165.0, 450.0, 545.0], [600.0, 925.0, 545.0], [970.0, 1152.0, 520.0]],
 	"store": [[0.0, 500.0, 520.0], [360.0, 760.0, 530.0]],
+	"childhome": [[120.0, 520.0, 515.0], [600.0, 980.0, 525.0]],
+	"school": [[700.0, 1000.0, 545.0]],
+	"park": [[0.0, 300.0, 530.0], [560.0, 760.0, 540.0]],
 }
 const STREET_DOORS := [
 	{"area": "store", "x": 330.0, "label": "便利店"},
@@ -40,7 +45,11 @@ const ROOM_ART := {
 	"station": "res://assets/scenes_art/interior_station.webp",
 	"restaurant": "res://assets/scenes_art/interior_restaurant.webp",
 	"store": "res://assets/scenes_art/interior_store.webp",
+	"childhome": "res://assets/scenes_art/childhome.webp",
+	"school": "res://assets/scenes_art/school.webp",
+	"park": "res://assets/scenes_art/park.webp",
 }
+const STORY_AREAS := ["childhome", "school", "park"]
 const NPC_ART := {
 	"wangshu": "res://assets/sprites/char_wangshu.png",
 	"liushen": "res://assets/sprites/char_liushen.png",
@@ -78,6 +87,9 @@ var _scooter_active: bool = false
 var _scooter_wait: float = 5.0
 var _deliver_marker: Node2D
 var _busy: bool = false
+var _cg: CanvasLayer = null
+var _montage: CanvasLayer = null
+var _montage_ctx: String = ""
 var _toast_t: float = 0.0
 var _float_y: float = 0.0
 
@@ -97,6 +109,9 @@ func _ready() -> void:
 	_dlg.fx_applied.connect(_on_fx_applied)
 	_phone = PhoneScene.new()
 	add_child(_phone)
+	_montage = MontageScene.new()
+	add_child(_montage)
+	_montage.finished.connect(_on_montage_finished)
 	GS.stats_changed.connect(_refresh_hud)
 	GS.phone_changed.connect(_refresh_phone_badge)
 	var fade_layer := CanvasLayer.new()
@@ -255,9 +270,16 @@ func _menu_quit() -> void:
 	emit_signal("exit_to_menu")
 
 func _refresh_hud() -> void:
-	_stats_lb.text = "第 %d 天 · %s · %d 岁    钱 %d 元 · 健康 %d · 心情 %d · 人缘 %d" % [
-		GS.day, GS.phase_name(), GS.age(), GS.money, GS.health, GS.mood, GS.renyuan]
+	var adult := GS.stage == "youngadult"
+	if adult:
+		_stats_lb.text = "第 %d 天 · %s · %d 岁    钱 %d 元 · 健康 %d · 心情 %d · 人缘 %d" % [
+			GS.day, GS.phase_name(), GS.age(), GS.money, GS.health, GS.mood, GS.renyuan]
+	else:
+		_stats_lb.text = "%s · %d 岁    钱 %d 元 · 健康 %d · 心情 %d · 人缘 %d" % [
+			GS.stage_name(), GS.age(), GS.money, GS.health, GS.mood, GS.renyuan]
 	_obj_lb.text = "目标：" + _objective_text()
+	_online_lb.visible = adult
+	_phone_btn.visible = adult
 	if GS.online:
 		_online_lb.text = "疾风骑士：上线中" + (" · 疲劳 %d" % GS.fatigue if GS.fatigue >= 40 else "")
 		_online_lb.add_theme_color_override("font_color", Color(0.45, 0.9, 0.5) if GS.fatigue < 85 else Color(1.0, 0.55, 0.4))
@@ -270,10 +292,30 @@ func _refresh_phone_badge() -> void:
 	if _phone_badge == null:
 		return
 	var n := GS.total_unread()
-	_phone_badge.visible = n > 0
+	_phone_badge.visible = n > 0 and GS.stage == "youngadult"
 	_phone_badge.text = str(n)
 
 func _objective_text() -> String:
+	if GS.stage == "childhood":
+		if not GS.has_flag("s_n1"):
+			return "和妈妈说话，准备第一天上学" if GS.area == "childhome" else "校门口，和妈妈说话"
+		if not GS.has_flag("s_n2"):
+			return "去学校操场，找大壮说话"
+		if not GS.has_flag("s_n3"):
+			return "放学回家，把卷子给爸爸看"
+		return "……"
+	if GS.stage == "youth":
+		if not GS.has_flag("s_n4"):
+			return "去学校，找林晓说话"
+		if not GS.has_flag("s_n5a"):
+			return "回家吃晚饭（和爸爸说话）"
+		if not GS.has_flag("s_n5b"):
+			return "去公园的长椅上坐一会儿"
+		if not GS.has_flag("s_n6"):
+			return "去学校，找大壮聊聊高考"
+		if not GS.has_flag("s_n7"):
+			return "去公园找大壮，他有话跟你说"
+		return "收拾行李，准备出发"
 	if not GS.has_flag("f_intro_rent"):
 		return "去和房东刘婶谈谈房租"
 	if not GS.has_flag("f_intro_station"):
@@ -340,6 +382,25 @@ func start_new_game() -> void:
 	if not GS.has_flag("f_intro_rent"):
 		_dlg.run_dialogue("intro_narration")
 
+## 一生版入口：出生 CG 之后，从童年的家开始（GS 已由 Main 完成 new_game + 抽家庭）
+func start_life() -> void:
+	GS.stage = "childhood"
+	GS.age_years = 6
+	_set_player_form()
+	_enter_area("childhome", 520.0)
+	_refresh_hud()
+	GS.save_game()
+
+## 按人生阶段换主角形象：童年 kid / 少年 teen / 青年 player
+func _set_player_form() -> void:
+	match GS.stage:
+		"childhood":
+			_player.use_sprites("kid", 112.0)
+		"youth":
+			_player.use_sprites("teen", 152.0)
+		_:
+			_player.use_sprites("player", 172.0)
+
 func debug_shot_phone(app: String) -> void:
 	debug_shot_street()
 	await get_tree().create_timer(0.3).timeout
@@ -360,12 +421,16 @@ func debug_shot_street() -> void:
 	_refresh_hud()
 
 func start_continue() -> void:
+	_set_player_form()
 	var a := GS.area
 	if a != "street" and not ROOM_ART.has(a):
 		a = "street"
 	_enter_area(a, 400.0 if a == "street" else 220.0)
 	_refresh_hud()
-	toast("继续游戏 · 第 %d 天" % GS.day)
+	if GS.stage == "youngadult":
+		toast("继续游戏 · 第 %d 天" % GS.day)
+	else:
+		toast("继续游戏 · %s %d 岁" % [GS.stage_name(), GS.age()])
 
 func _clear_area() -> void:
 	for c in _area_root.get_children():
@@ -424,6 +489,14 @@ func _build_ambience(area: String) -> void:
 			amb.add_steam(Rect2(533, 330, 56, 90), 3, Color(1, 1, 1, 1))
 			amb.add_motes(Rect2(120, 120, 900, 420), 10, Color(0.8, 0.9, 1.0, 0.26))
 			amb.add_glow(Vector2(576, 110), 540.0, Color(0.85, 0.92, 1.0), 0.05, 0.02, 1.3)
+		"childhome":
+			amb.add_motes(Rect2(120, 140, 900, 360), 12, Color(1.0, 0.88, 0.62, 0.4))
+			amb.add_glow(Vector2(300, 190), 380.0, Color(1.0, 0.78, 0.45), 0.09, 0.04, 0.8)
+		"school":
+			amb.add_motes(Rect2(80, 120, 1000, 380), 14, Color(1.0, 0.95, 0.8, 0.3))
+		"park":
+			amb.add_motes(Rect2(80, 140, 1000, 360), 12, Color(1.0, 0.85, 0.6, 0.35))
+			amb.add_glow(Vector2(880, 200), 420.0, Color(1.0, 0.72, 0.4), 0.08, 0.04, 1.1)
 
 func _build_street() -> void:
 	var bg := Sprite2D.new()
@@ -464,9 +537,10 @@ func _build_street_life() -> void:
 	_scooter_wheels = []
 	_scooter_active = false
 	_scooter_wait = randf_range(4.0, 8.0)
+	# 行人走在车道靠路沿的一侧：脚落在 STREET_GROUND-26 的湿路面上，绝不进店面纵深
 	var ped_specs := [
-		["res://assets/sprites/char_ped1.png", 128.0, STREET_GROUND - 122.0, 36.0, 420.0, 1],
-		["res://assets/sprites/char_ped2.png", 120.0, STREET_GROUND - 132.0, 48.0, 1850.0, -1],
+		["res://assets/sprites/char_ped1.png", 150.0, STREET_GROUND - 26.0, 36.0, 420.0, 1],
+		["res://assets/sprites/char_ped2.png", 144.0, STREET_GROUND - 26.0, 48.0, 1850.0, -1],
 	]
 	for spec in ped_specs:
 		if not ResourceLoader.exists(spec[0]):
@@ -475,13 +549,14 @@ func _build_street_life() -> void:
 		_area_root.add_child(w)
 		w.position = Vector2(float(spec[4]), float(spec[2]))
 		w.setup(spec[0], float(spec[1]), 120.0, STREET_W - 120.0, float(spec[3]), int(spec[5]))
-	# 骑手（开场动画的同款零件组装）
+	# 骑手（开场动画的同款零件组装）：轮底落在路面 STREET_GROUND-18，整组略缩小，骑手坐进车身
 	var g := Node2D.new()
-	g.position = Vector2(-320, STREET_GROUND - 96.0)
+	g.position = Vector2(-320, STREET_GROUND - 18.0)
+	g.scale = Vector2(0.9, 0.9)
 	g.visible = false
-	var body := _scooter_part("res://assets/sprites/scooter_body.png", 190.0, 108.0, Vector2(0, -108))
+	var body := _scooter_part("res://assets/sprites/scooter_body.png", 170.0, 96.0, Vector2(0, -96))
 	g.add_child(body)
-	var torso := _scooter_part("res://assets/sprites/rider_torso.png", 120.0, 118.0, Vector2(52, -152))
+	var torso := _scooter_part("res://assets/sprites/rider_torso.png", 100.0, 98.0, Vector2(40, -132))
 	g.add_child(torso)
 	_scooter_wheels = []
 	for wx in [53.0, 161.0]:
@@ -551,6 +626,9 @@ func _build_room(area: String) -> void:
 	if GS.phase == 2 and area != "store":
 		bg.modulate = Color(0.6, 0.65, 0.85)
 	_area_root.add_child(bg)
+	if STORY_AREAS.has(area):
+		_build_story_room(area)
+		return
 	_interactables.append({"x": 70.0, "range": 85.0, "text": "出去", "action": "exit"})
 	_add_sign(70, ROOM_GROUND - 250, "出门")
 	match area:
@@ -579,6 +657,72 @@ func _spawn_npc(id: String, disp: String, x: float, ground: float, flip: bool = 
 	_interactables.append({"x": x, "range": 105.0, "text": "和" + disp + "说话", "action": "npc_" + id})
 	_update_npc_markers()
 
+func _spawn_story_npc(id: String, disp: String, art: String, h: float, x: float, flip: bool = false) -> void:
+	var npc: Node2D = NPCScene.new()
+	_area_root.add_child(npc)
+	npc.position = Vector2(x, ROOM_GROUND)
+	npc.setup(id, disp, art, h, flip)
+	npc.scale = Vector2.ONE * _depth_scale(ROOM_GROUND)
+	_npcs[id] = npc
+	_interactables.append({"x": x, "range": 105.0, "text": "和" + disp + "说话", "action": "npc_" + id})
+	_update_story_markers()
+
+## 童年/少年区域：家、学校、公园。左门 = _on_interact_pressed 里的剧情出口映射
+func _build_story_room(area: String) -> void:
+	match area:
+		"childhome":
+			_interactables.append({"x": 70.0, "range": 85.0, "text": "出门", "action": "exit"})
+			_add_sign(70, ROOM_GROUND - 250, "出门")
+			_add_sign(560, ROOM_GROUND - 250, "家")
+			_spawn_story_npc("dad", "爸爸", "res://assets/sprites/char_dad.png", 172.0, 360.0)
+			_spawn_story_npc("mom", "妈妈", "res://assets/sprites/char_mom.png", 160.0, 790.0)
+		"school":
+			_interactables.append({"x": 70.0, "range": 85.0, "text": "回家", "action": "exit"})
+			_add_sign(70, ROOM_GROUND - 250, "回家")
+			_interactables.append({"x": 1030.0, "range": 85.0, "text": "去公园", "action": "goto_park"})
+			_add_sign(1030, ROOM_GROUND - 250, "公园")
+			if GS.stage == "childhood":
+				if GS.has_flag("s_n1_home") and not GS.has_flag("s_n1"):
+					_spawn_story_npc("mom", "妈妈", "res://assets/sprites/char_mom.png", 160.0, 330.0)
+				_spawn_story_npc("dazhuang", "大壮", "res://assets/sprites/char_dazhuang_kid.png", 112.0, 640.0)
+			else:
+				_spawn_story_npc("dazhuang", "大壮", "res://assets/sprites/char_dazhuang_teen.png", 160.0, 640.0)
+				_spawn_story_npc("linxiao", "林晓", "res://assets/sprites/char_linxiao.png", 152.0, 900.0)
+		"park":
+			_interactables.append({"x": 70.0, "range": 85.0, "text": "回学校", "action": "exit"})
+			_add_sign(70, ROOM_GROUND - 250, "学校")
+			_interactables.append({"x": 1030.0, "range": 85.0, "text": "回家", "action": "goto_childhome"})
+			_add_sign(1030, ROOM_GROUND - 250, "回家")
+			_interactables.append({"x": 430.0, "range": 95.0, "text": "在长椅上坐一会儿", "action": "bench"})
+			_add_sign(430, ROOM_GROUND - 250, "长椅")
+			if GS.stage == "youth" and GS.has_flag("s_n6") and not GS.has_flag("s_n7"):
+				_spawn_story_npc("dazhuang", "大壮", "res://assets/sprites/char_dazhuang_teen.png", 160.0, 700.0)
+	_update_story_markers()
+
+## 当前剧情目标 NPC 头顶的「！」
+func _update_story_markers() -> void:
+	if GS.stage == "youngadult":
+		return
+	var want := ""
+	if GS.stage == "childhood":
+		if not GS.has_flag("s_n1"):
+			want = "mom"
+		elif not GS.has_flag("s_n2"):
+			want = "dazhuang"
+		elif not GS.has_flag("s_n3"):
+			want = "dad"
+	else:
+		if not GS.has_flag("s_n4"):
+			want = "linxiao"
+		elif not GS.has_flag("s_n5a"):
+			want = "dad"
+		elif GS.has_flag("s_n5b") and not GS.has_flag("s_n6"):
+			want = "dazhuang"
+		elif GS.has_flag("s_n6") and not GS.has_flag("s_n7"):
+			want = "dazhuang"
+	for id in _npcs.keys():
+		_npcs[id].set_marker(id == want)
+
 func _update_npc_markers() -> void:
 	if _npcs.has("wangshu"):
 		_npcs["wangshu"].set_marker(not GS.has_flag("f_intro_station"))
@@ -600,7 +744,13 @@ func _update_deliver_marker() -> void:
 # ---------------- 主循环 ----------------
 
 func _input_locked() -> bool:
-	return _busy or _dlg.is_active() or _phone.is_open() or _menu_panel.visible or _settings_panel.visible
+	if _busy or _dlg.is_active() or _phone.is_open() or _menu_panel.visible or _settings_panel.visible:
+		return true
+	if _montage != null and _montage.is_playing():
+		return true
+	if _cg != null and is_instance_valid(_cg) and _cg.is_playing():
+		return true
+	return false
 
 func _process(delta: float) -> void:
 	if _toast_t > 0.0:
@@ -731,7 +881,16 @@ func _on_interact_pressed() -> void:
 	if action.begins_with("enter_"):
 		_change_area(action.trim_prefix("enter_"), true)
 	elif action == "exit":
-		_change_area("street", false)
+		if STORY_AREAS.has(GS.area):
+			# 童年/少年的门通向具体地点，不回青年大街
+			var dest: String = {"childhome": "school", "school": "childhome", "park": "school"}[GS.area]
+			_change_area(dest, true)
+		else:
+			_change_area("street", false)
+	elif action.begins_with("goto_"):
+		_change_area(action.trim_prefix("goto_"), true)
+	elif action == "bench":
+		_on_bench()
 	elif action == "bed":
 		_on_bed()
 	elif action == "deliver":
@@ -774,6 +933,9 @@ func _area_auto_trigger(area: String) -> void:
 
 func _on_npc(id: String) -> void:
 	GS.set_flag("met_" + id)
+	if id == "dad" or id == "mom" or id == "dazhuang" or id == "linxiao":
+		_on_story_npc(id)
+		return
 	match id:
 		"wangshu":
 			if not GS.has_flag("f_intro_station"):
@@ -829,6 +991,83 @@ func _on_npc(id: String) -> void:
 				_dlg.run_steps([{"k": "line", "who": "陈默", "text": "（他朝你点点头，继续擦收银台）夜还长，慢慢来。"}], "chenmo_short")
 	_update_npc_markers()
 
+## 童年/少年剧情 NPC 分发（节点逻辑全在这里，台词在 Dialogues.gd）
+func _on_story_npc(id: String) -> void:
+	match id:
+		"mom":
+			if GS.stage == "childhood":
+				if GS.area == "school" and GS.has_flag("s_n1_home") and not GS.has_flag("s_n1"):
+					_dlg.run_dialogue("n1_gate")
+				elif not GS.has_flag("s_n1_home"):
+					_dlg.run_dialogue("n1_home")
+				else:
+					_dlg.run_dialogue("mom_idle_child")
+			else:
+				_dlg.run_dialogue("mom_idle_youth")
+		"dad":
+			if GS.stage == "childhood":
+				if GS.has_flag("s_n2") and not GS.has_flag("s_n3"):
+					var v := _exam_variant()
+					GS.set_flag("f_parents_exam", v)
+					_dlg.run_dialogue("n3_" + v)
+				else:
+					_dlg.run_dialogue("dad_idle_child")
+			else:
+				if GS.has_flag("s_n4") and not GS.has_flag("s_n5a"):
+					_dlg.run_dialogue("n5_argue")
+				else:
+					_dlg.run_dialogue("dad_idle_youth")
+		"dazhuang":
+			if GS.stage == "childhood":
+				if GS.has_flag("s_n1") and not GS.has_flag("s_n2"):
+					_dlg.run_dialogue("n2_fight")
+				else:
+					_dlg.run_dialogue("dazhuang_idle_kid")
+			else:
+				if GS.area == "park":
+					if GS.has_flag("s_n6") and not GS.has_flag("s_n7"):
+						_dlg.run_dialogue("n7_farewell")
+					else:
+						_dlg.run_dialogue("dazhuang_idle_teen")
+				elif GS.has_flag("s_n5") and not GS.has_flag("s_n6"):
+					_dlg.run_dialogue("n6_exam")
+				else:
+					_dlg.run_dialogue("dazhuang_idle_teen")
+		"linxiao":
+			if not GS.has_flag("s_n4h1"):
+				_dlg.run_dialogue("n4_help1")
+			elif not GS.has_flag("s_n4h2"):
+				_dlg.run_dialogue("n4_help2")
+			elif not GS.has_flag("s_n4"):
+				_dlg.run_dialogue("n4_main")
+			else:
+				_dlg.run_dialogue("linxiao_idle")
+	_update_story_markers()
+
+func _on_bench() -> void:
+	if GS.stage == "youth" and GS.has_flag("s_n5a") and not GS.has_flag("s_n5b"):
+		_dlg.run_dialogue("n5_bench")
+	else:
+		_dlg.run_steps([
+			{"k": "line", "who": "", "text": "长椅上还带着凉气。风吹过来，挺舒服的。坐了一会儿，心也静下来了。"},
+		], "bench_idle")
+
+## 考试没考好时父母的反应：按家庭打底，再被前面的选择推一把
+func _exam_variant() -> String:
+	var v := "kind"
+	match GS.family:
+		"poor":
+			v = "silent"
+		"rich":
+			v = "strict"
+		_:
+			v = "kind"
+	if GS.family == "rich" and not bool(GS.flags.get("n1_indep", true)):
+		v = "silent" # 富裕但孩子黏人，父母忙，多是沉默以对
+	if GS.family == "poor" and String(GS.flags.get("f_dazhuang_bond", "")) == "share":
+		v = "kind" # 贫穷但孩子心软懂事，父亲蹲下来陪他改卷子
+	return v
+
 func _on_dialogue_event(id: String) -> void:
 	match id:
 		"intro_rent_done":
@@ -864,15 +1103,158 @@ func _on_dialogue_event(id: String) -> void:
 			if GS.phase == 0:
 				GS.phase = 1
 				toast("傍晚了，城里亮起了灯")
+		# ---- 一生版 · 童年/少年节点 ----
+		"n1_walk":
+			GS.set_flag("s_n1_home")
+			_change_area("school", true)
+		"n1_done":
+			GS.set_flag("s_n1")
+			GS.save_game()
+			_enter_area("school", _player.position.x) # 妈妈离开校门口
+		"n2_done":
+			GS.set_flag("s_n2")
+			GS.save_game()
+			toast("放学回家，把卷子给爸爸看看")
+		"n3_done":
+			GS.set_flag("s_n3")
+			GS.save_game()
+			_play_montage("childhood_end", [
+				"七岁，你学会了自己上下学。书包带子断了，自己打个结。",
+				"九岁，大壮长得比你高了半头。你不服气，拼命喝牛奶。",
+				"十岁，爸爸的腰开始疼了。嘴上不说，搬东西的时候会扶一下墙。",
+				"十二岁，小学毕业照，你站在第二排，笑得见牙不见眼。",
+			])
+		"n4_help1_done":
+			GS.set_flag("s_n4h1")
+		"n4_help2_done":
+			GS.set_flag("s_n4h2")
+		"n4_done":
+			GS.set_flag("s_n4")
+			GS.save_game()
+		"n5_argue_done":
+			GS.set_flag("s_n5a")
+			GS.save_game()
+			toast("去公园的长椅上坐一会儿")
+		"n5_bench_done":
+			GS.set_flag("s_n5b")
+			GS.save_game()
+			_change_area("childhome", true)
+			await get_tree().create_timer(0.8).timeout
+			if GS.area == "childhome" and not _dlg.is_active():
+				_dlg.run_dialogue("n5_home")
+		"n5_home_done":
+			GS.set_flag("s_n5")
+			GS.save_game()
+		"n6_done":
+			GS.set_flag("s_n6")
+			_n6_results()
+		"n7_done":
+			GS.set_flag("s_n7")
+			GS.save_game()
+			_play_station_farewell()
 	_refresh_hud()
 	_update_npc_markers()
+	_update_story_markers()
 	_update_deliver_marker()
+
+## 高考结果：拼命学 + 童年被温柔以待 = 大学；拼命学其余 = 职校；放松 = 直接打工
+func _n6_results() -> void:
+	var edu := "work"
+	if String(GS.flags.get("f_exam_effort", "")) == "hard":
+		edu = "university" if String(GS.flags.get("f_parents_exam", "")) == "kind" else "vocational"
+	GS.set_flag("f_edu", edu)
+	GS.save_game()
+	var lines: Array = []
+	match edu:
+		"university":
+			lines = [
+				"查分那天，电话线都要烧断了。",
+				"录取通知书到的那天，妈妈把通知书在桌上摆了一夜——咱家第一个大学生。",
+				"爸爸什么也没说。第二天一早，他把家里那辆旧自行车，擦得锃亮。",
+			]
+		"vocational":
+			lines = [
+				"分数出来，不上不下。你选了职校的机电专业——手艺在身，心里不慌。",
+				"妈妈说：行，行行出状元。爸爸嗯了一声，把你的行李箱提早翻了出来。",
+			]
+		_:
+			lines = [
+				"高考结束那天，你在操场坐到天黑。",
+				"你想，条条大路通罗马。收拾收拾，出去闯吧——这座城太小了，装不下十八岁的你。",
+			]
+	_play_montage("n6_results", lines)
+
+func _play_montage(ctx: String, lines: Array) -> void:
+	_montage_ctx = ctx
+	_montage.play(lines)
+
+func _on_montage_finished() -> void:
+	var ctx := _montage_ctx
+	_montage_ctx = ""
+	if ctx == "childhood_end":
+		GS.stage = "youth"
+		GS.age_years = 13
+		_set_player_form()
+		_enter_area("childhome", 520.0)
+		_refresh_hud()
+		GS.save_game()
+		toast("少年 · 十三岁")
+	elif ctx == "n6_results":
+		_refresh_hud()
+		toast("去公园找大壮，他有话跟你说")
+
+## 车站送别：CG 静图 + 引擎动效，袋子里的东西按家庭与父母线回收
+func _play_station_farewell() -> void:
+	var bag := ""
+	match GS.family:
+		"poor":
+			bag = "临上车，妈妈把一个布袋子塞进你怀里——煮鸡蛋、一把零钱，钱的边角都磨毛了。她说：穷家富路。"
+		"rich":
+			bag = "袋子是爸爸备的：一张卡、几件新衣裳。妈妈又往里塞了两个橘子，说车上吃。"
+		_:
+			match String(GS.flags.get("f_parents_exam", "")):
+				"kind":
+					bag = "妈妈塞给你一个布袋子：饺子、苹果，还有一张字条——「到了那边，报个平安」。"
+				"strict":
+					bag = "爸爸没说话。妈妈把袋子塞给你：里面是他连夜去买的胃药——你胃不好，他一直记得。"
+				_:
+					bag = "妈妈把袋子系了又系：饺子还热着。爸爸站在后面，手插在兜里，半天说了一句：路上小心。"
+	_cg = BirthCGScene.new()
+	add_child(_cg)
+	_cg.finished.connect(_on_station_cg_finished)
+	_cg.play([
+		{"tex": "res://assets/cg/station.webp", "dur": 9.0, "fx": "motes",
+			"lines": ["站台上风很大，火车的汽笛响了。", bag, "你回头的时候，妈妈的手还举在半空。爸爸揽着她的肩，越来越小。"]},
+	])
+
+func _on_station_cg_finished() -> void:
+	if _cg != null and is_instance_valid(_cg):
+		_cg.queue_free()
+	_cg = null
+	_become_youngadult()
+
+## 少年 → 青年：进城、按家庭给启动钱、买第一部手机、接回原开场
+func _become_youngadult() -> void:
+	GS.stage = "youngadult"
+	GS.age_years = 22
+	GS.money = GS.family_start_money()
+	_set_player_form()
+	_enter_area("home", 520.0)
+	_refresh_hud()
+	GS.save_game()
+	await get_tree().create_timer(0.7).timeout
+	_dlg.run_steps([
+		{"k": "line", "who": "", "text": "（临行前，你用攒下的钱，买了第一部手机。屏幕亮起来的那一刻，你觉得，自己真的是个大人了。）"},
+	], "phone_unlock")
 
 func _on_dialogue_finished(ctx: String) -> void:
 	if ctx == "intro_narration" and not GS.has_flag("f_intro_rent"):
 		_dlg.run_dialogue("intro_liushen")
+	elif ctx == "phone_unlock" and not GS.has_flag("f_intro_rent"):
+		_dlg.run_dialogue("intro_narration")
 	_refresh_hud()
 	_update_npc_markers()
+	_update_story_markers()
 
 func _on_deliver() -> void:
 	if GS.order_state != 2:
