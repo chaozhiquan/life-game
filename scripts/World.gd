@@ -394,6 +394,7 @@ func _build_ambience(area: String) -> void:
 			amb.add_motes(Rect2(140, 160, 880, 340), 8, Color(1.0, 0.9, 0.7, 0.3))
 			amb.add_glow(Vector2(300, 180), 400.0, Color(1.0, 0.75, 0.45), 0.08, 0.04, 0.9)
 		"store":
+			amb.add_steam(Rect2(533, 330, 56, 90), 3, Color(1, 1, 1, 1))
 			amb.add_motes(Rect2(120, 120, 900, 420), 10, Color(0.8, 0.9, 1.0, 0.26))
 			amb.add_glow(Vector2(576, 110), 540.0, Color(0.85, 0.92, 1.0), 0.05, 0.02, 1.3)
 
@@ -464,10 +465,10 @@ func _build_room(area: String) -> void:
 		"station":
 			_spawn_npc("wangshu", "王叔", 700.0, ROOM_GROUND)
 		"restaurant":
-			_spawn_npc("laoli", "老李", 590.0, ROOM_GROUND)
-			_spawn_npc("xiaoyu", "小雨", 850.0, ROOM_GROUND, true)
+			_spawn_npc("laoli", "老李", 1010.0, ROOM_GROUND)
+			_spawn_npc("xiaoyu", "小雨", 760.0, ROOM_GROUND, true)
 		"store":
-			_spawn_npc("chenmo", "陈默", 700.0, ROOM_GROUND)
+			_spawn_npc("chenmo", "陈默", 905.0, ROOM_GROUND)
 			if not GS.has_flag("f_store_seen"):
 				GS.set_flag("f_store_seen")
 				GS.unlock_album("store_night")

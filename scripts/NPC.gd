@@ -17,7 +17,7 @@ func setup(p_id: String, p_name: String, tex_path: String, target_h: float = 172
 	shadow.texture = load("res://assets/sprites/shadow.png")
 	shadow.scale = Vector2(0.8, 0.8)
 	shadow.position = Vector2(0, 4)
-	shadow.modulate = Color(1, 1, 1, 0.5)
+	shadow.modulate = Color(1, 1, 1, 0.65)
 	add_child(shadow)
 	_bob = Node2D.new()
 	add_child(_bob)
