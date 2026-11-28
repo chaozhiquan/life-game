@@ -1,0 +1,38 @@
+; Engine configuration file.
+; It's best edited using the editor if possible, since not all the
+; settings are available in the UI and some of them can break the project.
+; Format:
+;   [section] ; section goes between []
+;   param=value ; assign values to parameters
+
+config_version=5
+
+[application]
+
+config/name="我们的一生"
+config/features=PackedStringArray("4.3", "Mobile")
+config/icon="res://icon.png"
+run/main_scene="res://scenes/Main.tscn"
+
+[autoload]
+
+GS="*res://scripts/GameState.gd"
+AM="*res://scripts/AudioMan.gd"
+
+[display]
+
+window/size/viewport_width=1152
+window/size/viewport_height=648
+window/handheld/orientation=4
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[gui]
+
+theme/custom_font="res://assets/fonts/game_font.otf"
+
+[rendering]
+
+renderer/rendering_method="mobile"
+textures/vram_compression/import_etc2_astc=true
+textures/canvas_textures/default_texture_filter=0
