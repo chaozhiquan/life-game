@@ -9,6 +9,7 @@ const JoystickScene := preload("res://scripts/Joystick.gd")
 const DialogueUIScene := preload("res://scripts/DialogueUI.gd")
 const PhoneScene := preload("res://scripts/Phone.gd")
 const SettingsPanelScene := preload("res://scripts/SettingsPanel.gd")
+const AmbienceScene := preload("res://scripts/Ambience.gd")
 
 const STREET_W := 2352.0
 const STREET_GROUND := 868.0
@@ -128,8 +129,10 @@ func _build_hud() -> void:
 	_hud_layer.add_child(menu_btn)
 	_joy = JoystickScene.new()
 	_joy.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	_joy.position = Vector2(26, 648 - 252)
-	_joy.size = Vector2(240, 240)
+	_joy.offset_left = 26
+	_joy.offset_top = -286
+	_joy.offset_right = 306
+	_joy.offset_bottom = -26
 	_hud_layer.add_child(_joy)
 	_interact_btn = Button.new()
 	_interact_btn.add_theme_font_size_override("font_size", 26)
@@ -365,8 +368,34 @@ func _enter_area(area: String, spawn_x: float) -> void:
 	_area_root.add_child(_player)
 	_player.position = Vector2(spawn_x, STREET_GROUND if area == "street" else ROOM_GROUND)
 	_player.set_moving(false)
+	_build_ambience(area)
 	_current = {}
 	_refresh_hud()
+
+## 环境动态：尘埃/蒸汽/灯光呼吸——场景图是静的，空气必须是活的
+func _build_ambience(area: String) -> void:
+	var amb: Node2D = AmbienceScene.new()
+	_area_root.add_child(amb)
+	match area:
+		"home":
+			amb.add_motes(Rect2(660, 130, 450, 400), 16, Color(1.0, 0.9, 0.65, 0.5))
+			amb.add_glow(Vector2(1052, 235), 360.0, Color(1.0, 0.8, 0.5), 0.10, 0.05, 0.7)
+		"street":
+			amb.add_motes(Rect2(60, 470, 2230, 340), 22, Color(1.0, 0.95, 0.85, 0.32))
+			var speeds := [1.1, 1.7, 0.9, 1.4]
+			for i in STREET_DOORS.size():
+				amb.add_glow(Vector2(float(STREET_DOORS[i]["x"]), STREET_GROUND - 320), 270.0,
+					Color(1.0, 0.8, 0.45), 0.11, 0.06, speeds[i])
+		"station":
+			amb.add_motes(Rect2(120, 120, 900, 400), 12, Color(0.85, 0.9, 1.0, 0.3))
+			amb.add_glow(Vector2(576, 120), 520.0, Color(0.9, 0.95, 1.0), 0.06, 0.03, 7.0)
+		"restaurant":
+			amb.add_steam(Rect2(490, 290, 240, 140), 7, Color(1, 1, 1, 1))
+			amb.add_motes(Rect2(140, 160, 880, 340), 8, Color(1.0, 0.9, 0.7, 0.3))
+			amb.add_glow(Vector2(300, 180), 400.0, Color(1.0, 0.75, 0.45), 0.08, 0.04, 0.9)
+		"store":
+			amb.add_motes(Rect2(120, 120, 900, 420), 10, Color(0.8, 0.9, 1.0, 0.26))
+			amb.add_glow(Vector2(576, 110), 540.0, Color(0.85, 0.92, 1.0), 0.05, 0.02, 1.3)
 
 func _build_street() -> void:
 	var bg := Sprite2D.new()
@@ -447,7 +476,7 @@ func _spawn_npc(id: String, disp: String, x: float, ground: float, flip: bool = 
 	var npc: Node2D = NPCScene.new()
 	_area_root.add_child(npc)
 	npc.position = Vector2(x, ground)
-	npc.setup(id, disp, NPC_ART[id], 186.0, flip)
+	npc.setup(id, disp, NPC_ART[id], 172.0, flip)
 	_npcs[id] = npc
 	_interactables.append({"x": x, "range": 105.0, "text": "和" + disp + "说话", "action": "npc_" + id})
 	_update_npc_markers()

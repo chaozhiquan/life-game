@@ -9,7 +9,7 @@ var _t: float = 0.0
 var _phase: float = 0.0
 var _marker_base_y: float = 0.0
 
-func setup(p_id: String, p_name: String, tex_path: String, target_h: float = 186.0, flip: bool = false) -> void:
+func setup(p_id: String, p_name: String, tex_path: String, target_h: float = 172.0, flip: bool = false) -> void:
 	npc_id = p_id
 	display_name = p_name
 	_phase = float(abs(hash(p_id)) % 100) / 100.0 * TAU
@@ -23,8 +23,13 @@ func setup(p_id: String, p_name: String, tex_path: String, target_h: float = 186
 	add_child(_bob)
 	var spr := Sprite2D.new()
 	var tex: Texture2D = load(tex_path)
-	spr.texture = tex
-	var s := target_h / float(tex.get_height())
+	# 立绘带大量透明边：按不透明内容区域裁剪后再缩放，否则人物会明显偏小
+	var used := tex.get_image().get_used_rect()
+	var at := AtlasTexture.new()
+	at.atlas = tex
+	at.region = Rect2(used)
+	spr.texture = at
+	var s := target_h / float(used.size.y)
 	spr.scale = Vector2(s * (-1.0 if flip else 1.0), s)
 	spr.centered = true
 	spr.position = Vector2(0, -target_h * 0.5)

@@ -1,7 +1,7 @@
 extends Node2D
 ## 主角：帧动画行走（站/迈左/站/迈右）+ 程序化呼吸/起伏，绝不静图滑行
 
-const TARGET_H := 192.0
+const TARGET_H := 172.0
 var _bob: Node2D
 var _body: AnimatedSprite2D
 var _moving: bool = false
@@ -21,9 +21,25 @@ func _init() -> void:
 	_body = AnimatedSprite2D.new()
 	var frames := SpriteFrames.new()
 	frames.remove_animation("default")
-	var texs: Array = []
+	# 精灵图带透明边：取 4 帧不透明内容的并集区域统一裁剪，保证动画不抖、比例真实
+	var raw: Array = []
+	var union := Rect2i()
+	var first := true
 	for i in 4:
-		texs.append(load("res://assets/sprites/player_f%d.png" % i))
+		var t: Texture2D = load("res://assets/sprites/player_f%d.png" % i)
+		raw.append(t)
+		var r := t.get_image().get_used_rect()
+		if first:
+			union = r
+			first = false
+		else:
+			union = union.merge(r)
+	var texs: Array = []
+	for t in raw:
+		var at := AtlasTexture.new()
+		at.atlas = t
+		at.region = Rect2(union)
+		texs.append(at)
 	frames.add_animation("idle")
 	frames.add_frame("idle", texs[0])
 	frames.set_animation_loop("idle", true)
@@ -33,8 +49,7 @@ func _init() -> void:
 	frames.set_animation_loop("walk", true)
 	frames.set_animation_speed("walk", 8.0)
 	_body.sprite_frames = frames
-	var th: float = (texs[0] as Texture2D).get_height()
-	var s := TARGET_H / th
+	var s := TARGET_H / float(union.size.y)
 	_body.scale = Vector2(s, s)
 	_body.centered = true
 	_body.position = Vector2(0, -TARGET_H * 0.5)
